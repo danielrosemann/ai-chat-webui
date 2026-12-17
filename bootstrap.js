@@ -1,7 +1,7 @@
 import './auth.js';
 import { initWorkspace } from './workspace.js';
 import * as data from './data.js';
-import { escapeHtml, truncate, toast } from './utils.js';
+import { escapeHtml, formatContent, truncate, toast } from './utils.js';
 
 // Phase 3: the chat is a view inside the workspace shell. Conversations and
 // messages persist in Supabase via data.js; the shell (workspace.js) owns
@@ -76,54 +76,6 @@ async function handleToolbarAction(action) {
             window.location.hash = '#/chat';
         }
     }
-}
-
-function formatContent(content) {
-    if (typeof content !== 'string') return '';
-
-    // First handle ### headers
-    content = content.replace(/### (.*$)/gm, '<h3 class="content-header">$1</h3>');
-
-    // Then handle code blocks with or without language specification
-    content = content.replace(/"""\s*([\s\S]*?)"""/g, (match, code) => {
-        return `\`\`\`\n${code.trim()}\n\`\`\``;
-    });
-
-    // Now handle triple backtick code blocks
-    const parts = content.split(/```(\w+)?\n([\s\S]*?)```/g);
-    let formattedContent = '';
-
-    for (let i = 0; i < parts.length; i++) {
-        if (i % 3 === 0) {
-            // Regular text part
-            formattedContent += escapeHtml(parts[i])
-                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-                .replace(/^\d+\.\s+(.*)$/gm, '<li>$1</li>')
-                .replace(/(<li>.*<\/li>\n?)+/g, '<ol>$&</ol>');
-        } else if (i % 3 === 1) {
-            // Language identifier (if any)
-            const language = (parts[i] || 'text').replace(/[^a-zA-Z0-9_-]/g, '');
-            const code = escapeHtml(parts[i + 1]);
-            const id = 'code-' + Math.random().toString(36).substr(2, 9);
-
-            formattedContent += `
-                <div class="code-block">
-                    <div class="code-header">
-                        <span>${language}</span>
-                        <button class="copy-button" data-code-id="${id}">
-                            <svg viewBox="0 0 24 24" class="copy-icon">
-                                <path d="M16 1H4C2.9 1 2 1.9 2 3V17H4V3H16V1ZM19 5H8C6.9 5 6 5.9 6 7V21C6 22.1 6.9 23 8 23H19C20.1 23 21 22.1 21 21V7C21 5.9 20.1 5 19 5ZM8 21H19V7H8V21Z"/>
-                            </svg>
-                            Copy
-                        </button>
-                    </div>
-                    <pre><code id="${id}" class="language-${language || 'text'}">${code.trim()}</code></pre>
-                </div>`;
-            i++; // Skip the next part as we've already processed it
-        }
-    }
-
-    return formattedContent;
 }
 
 function bindCopyButtons(scope) {
@@ -285,14 +237,6 @@ async function sendMessage() {
     const message = chatInput.value.trim();
     if (!message || isProcessing) return;
 
-    const spamCheck = checkSpam(message);
-    if (spamCheck.isSpam) {
-        renderMessage(`⚠️ Message blocked: Contains inappropriate or unsafe content.\n\nType: ${spamCheck.reason}\n\nPlease ensure your message follows our content guidelines:\n• No personal information\n• No inappropriate language\n• No spam or advertising\n• No malicious content\n• No links or contact information`, false);
-        chatInput.value = '';
-        chatInput.style.height = 'auto';
-        return;
-    }
-
     isProcessing = true;
     try {
         if (!activeConversationId) {
@@ -425,30 +369,6 @@ function initTheme() {
         if (modeText) modeText.textContent = newTheme === 'dark' ? 'Light Mode' : 'Dark Mode';
         data.updateSettings({ theme: newTheme }).catch(() => {});
     });
-}
-
-// Spam filter patterns (unchanged behavior)
-const SPAM_PATTERNS = {
-    profanity: /\b(fuck|shit|bitch|asshole|bastard|damn|crap|wanker|douche|slut|whore)\b/i,
-    adultContent: /\b(anal|blowjob|deepthroat|nude|porn|xxx|sex|cumshot|dildo|orgasm|escort|fetish|milf|nsfw|boobs|tits|pussy|dick|cock|vagina|penis)\b/i,
-    spamPhrases: /\b(free money|earn cash|work from home|win big|special offer|limited time|click here|subscribe now|discount)\b/i,
-    phishing: /\b(verify your account|password reset|bank account blocked|urgent action required|claim your prize|congratulations, you won|investment opportunity|crypto giveaway)\b/i,
-    cryptoScams: /\b(bitcoin investment|crypto trading|double your money|forex signals|easy profit|no risk)\b/i,
-    drugs: /\b(cocaine|heroin|meth|lsd|mdma|ecstasy|weed|cannabis|marijuana|shrooms|buy drugs online)\b/i,
-    phoneNumbers: /\b\d{3,4}[-.\s]?\d{3}[-.\s]?\d{4}\b/,
-    emails: /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i,
-    urls: /\bhttps?:\/\/[^\s]+\b/i,
-    unicodeTricks: /[\p{So}\p{Cn}]{2,}/u
-};
-
-function checkSpam(message) {
-    const lowerMessage = message.toLowerCase();
-    for (const [type, pattern] of Object.entries(SPAM_PATTERNS)) {
-        if (pattern.test(lowerMessage)) {
-            return { isSpam: true, reason: type, pattern: pattern.toString() };
-        }
-    }
-    return { isSpam: false };
 }
 
 function resetChat() {
