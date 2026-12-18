@@ -104,3 +104,30 @@ Ab 24.10.2026 MIT License – siehe [LICENSE](LICENSE). Ältere Stände standen 
 
 - [Ollama](https://github.com/jmorganca/ollama)
 - [LangChain](https://github.com/hwchase17/langchain)
+
+## 5-minute quickstart
+
+```bash
+git clone https://github.com/danielrosemann/ai-chat-webui.git
+cd ai-chat-webui
+cp .env.example .env
+npm test
+```
+Serve the static UI and point it at your Ollama instance — no prompt policing, your models, your rules.
+
+## Supported tools and platforms
+
+![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=flat-square&logo=javascript&logoColor=black)
+![Ollama](https://img.shields.io/badge/Ollama-000000?style=flat-square&logo=ollama&logoColor=white)
+![Supabase](https://img.shields.io/badge/Supabase-3FCF8E?style=flat-square&logo=supabase&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white)
+
+## Resources
+
+- [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+- [Code of conduct](CODE_OF_CONDUCT.md) · [Changelog](CHANGELOG.md)
+- [Cheat sheet](cheat-sheet.md)
+
+## Star history
+
+[![Star History Chart](https://api.star-history.com/svg?repos=danielrosemann/ai-chat-webui&type=Date)](https://star-history.com/#danielrosemann/ai-chat-webui&Date)
