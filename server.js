@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import dotenv from 'dotenv';
+import { chatCompleted, sizeBucket, latencyBucket } from './telemetry-producer.js';
 
 dotenv.config();
 
@@ -135,6 +136,7 @@ app.post('/api/generate', async (req, res) => {
             throw new Error('No prompt provided');
         }
 
+        const startedAt = Date.now();
         console.log('Sending request to model backend...');
 
         const response = await fetch(OLLAMA_API_URL, {
@@ -163,6 +165,9 @@ app.post('/api/generate', async (req, res) => {
             response_length: data.response?.length
         });
 
+        chatCompleted(data.model || requestedModel,
+            sizeBucket(prompt.length + (data.response?.length || 0)),
+            latencyBucket(Date.now() - startedAt));
         res.json({
             response: data.response,
             model: data.model
