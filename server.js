@@ -1,4 +1,6 @@
-import express from 'express';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname } from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
@@ -9,7 +11,6 @@ try { process.loadEnvFile(); } catch {}
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-const app = express();
 const OLLAMA_API_URL = process.env.OLLAMA_API_URL || 'http://localhost:11434/api/generate';
 const OLLAMA_DEFAULT_MODEL = process.env.OLLAMA_MODEL || 'qwen2.5:0.5b';
 const SUPABASE_URL = process.env.SUPABASE_URL || '';
@@ -59,56 +60,71 @@ function verifySupabaseToken(authorizationHeader) {
     }
 }
 
-app.use(express.static(__dirname));
-app.use(express.json());
+
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+function sendJson(res, status, body) {
+    res.writeHead(status, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(body));
+}
+async function readJsonBody(req) {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    if (!chunks.length) return {};
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
 
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || `http://localhost:${process.env.PORT || 3000}`;
 
 const allowedOrigins = [ALLOWED_ORIGIN, process.env.SITE_URL, process.env.APP_PUBLIC_URL].filter(Boolean);
 
-app.use((req, res, next) => {
+function cors(req, res) {
     const requestOrigin = req.headers.origin;
     // Exact-match allowlist only. Unknown origins get no ACAO header, so
     // browsers will not expose responses cross-origin. Never use "*".
     if (requestOrigin && allowedOrigins.includes(requestOrigin)) {
-        res.header('Access-Control-Allow-Origin', requestOrigin);
-        res.header('Vary', 'Origin');
+        res.setHeader('Access-Control-Allow-Origin', requestOrigin);
+        res.setHeader('Vary', 'Origin');
     }
-    res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
     if (req.method === 'OPTIONS') {
-        return res.sendStatus(200);
+        res.writeHead(200);
+        res.end();
+        return true;
     }
-    next();
-});
+    return false;
+}
 
-app.get('/', (req, res) => {
-    res.sendFile(join(__dirname, 'index.html'));
-});
+async function serveFile(res, file) {
+    try {
+        const data = await readFile(file);
+        res.writeHead(200, { 'Content-Type': MIME[extname(file)] || 'application/octet-stream' });
+        res.end(data);
+    } catch {
+        sendJson(res, 404, { error: 'Not found' });
+    }
+}
 
 // Public runtime config for the browser. Only the public Supabase URL and
 // the anon key are exposed here. RLS is what protects user data.
-app.get('/config.json', (req, res) => {
-    res.set('Cache-Control', 'no-store');
-    res.json({
-        supabaseUrl: SUPABASE_URL,
-        supabaseAnonKey: SUPABASE_ANON_KEY
-    });
-});
+function configJson(req, res) {
+    res.setHeader('Cache-Control', 'no-store');
+    sendJson(res, 200, { supabaseUrl: SUPABASE_URL, supabaseAnonKey: SUPABASE_ANON_KEY });
+}
 
-app.post('/api/generate', async (req, res) => {
+async function generate(req, res) {
     try {
         const auth = verifySupabaseToken(req.headers.authorization);
         if (!auth.ok) {
-            return res.status(auth.status).json({ error: auth.error });
+            return sendJson(res, auth.status, { error: auth.error });
         }
 
         const requestedModel = typeof req.body.model === 'string' && req.body.model.length > 0
             ? req.body.model
             : OLLAMA_DEFAULT_MODEL;
         if (!SAFE_MODEL_PATTERN.test(requestedModel)) {
-            return res.status(400).json({ error: 'Invalid model name.' });
+            return sendJson(res, 400, { error: 'Invalid model name.' });
         }
         // Availability check only: the model must be installed on the
         // operator's Ollama. If Ollama is down here, the generate call below
@@ -116,7 +132,7 @@ app.post('/api/generate', async (req, res) => {
         try {
             const installed = await listOllamaModels();
             if (installed.length > 0 && !installed.includes(requestedModel)) {
-                return res.status(400).json({
+                return sendJson(res, 400, {
                     error: `Model "${requestedModel}" is not installed on this Ollama server.`
                 });
             }
@@ -167,17 +183,12 @@ app.post('/api/generate', async (req, res) => {
         chatCompleted(data.model || requestedModel,
             sizeBucket(prompt.length + (data.response?.length || 0)),
             latencyBucket(Date.now() - startedAt));
-        res.json({
-            response: data.response,
-            model: data.model
-        });
+        sendJson(res, 200, { response: data.response, model: data.model });
     } catch (error) {
         console.error('Server error:', error);
-        res.status(500).json({
-            error: 'Failed to communicate with model API'
-        });
+        sendJson(res, 500, { error: 'Failed to communicate with model API' });
     }
-});
+}
 
 let tagsCache = { at: 0, models: null };
 
@@ -195,30 +206,38 @@ async function listOllamaModels() {
     return tagsCache.models;
 }
 
-app.get('/api/models', async (req, res) => {
+async function models(req, res) {
     const auth = verifySupabaseToken(req.headers.authorization);
     if (!auth.ok) {
-        return res.status(auth.status).json({ error: auth.error });
+        return sendJson(res, auth.status, { error: auth.error });
     }
     try {
         const models = await listOllamaModels();
-        res.json({ models, defaultModel: OLLAMA_DEFAULT_MODEL });
+        sendJson(res, 200, { models, defaultModel: OLLAMA_DEFAULT_MODEL });
     } catch (error) {
         console.error('Ollama tags error:', error);
-        res.status(502).json({ error: 'Ollama is unreachable. Check OLLAMA_API_URL.' });
+        sendJson(res, 502, { error: 'Ollama is unreachable. Check OLLAMA_API_URL.' });
     }
-});
+}
 
-app.get('/health', (req, res) => {
-    res.json({ status: 'ok', timestamp: new Date().toISOString() });
-});
-
-app.use((err, req, res, next) => {
-    console.error('Global error handler:', err);
-    res.status(500).json({
-        error: 'Internal server error',
-        timestamp: new Date().toISOString()
-    });
+const server = createServer(async (req, res) => {
+    try {
+        if (cors(req, res)) return;
+        const url = new URL(req.url, 'http://localhost');
+        if (req.method === 'GET' && url.pathname === '/') return serveFile(res, join(__dirname, 'index.html'));
+        if (req.method === 'GET' && url.pathname === '/config.json') return configJson(req, res);
+        if (req.method === 'GET' && url.pathname === '/health') return sendJson(res, 200, { status: 'ok', timestamp: new Date().toISOString() });
+        if (req.method === 'GET' && url.pathname === '/api/models') return models(req, res);
+        if (req.method === 'POST' && url.pathname === '/api/generate') {
+            req.body = await readJsonBody(req).catch(() => ({}));
+            return generate(req, res);
+        }
+        if (req.method === 'GET' && !url.pathname.includes('..')) return serveFile(res, join(__dirname, url.pathname));
+        return sendJson(res, 404, { error: 'Not found' });
+    } catch (err) {
+        console.error('Global error handler:', err);
+        return sendJson(res, 500, { error: 'Internal server error', timestamp: new Date().toISOString() });
+    }
 });
 
 const PORT = process.env.PORT || 3000;
@@ -230,7 +249,7 @@ if (process.env.NODE_ENV === 'production' && allowedOrigins.some((o) => o.starts
     console.warn('[security] NODE_ENV=production but a localhost origin is allowlisted for CORS. Serve over HTTPS and allowlist the public URL only.');
 }
 
-app.listen(PORT, () => {
+server.listen(PORT, () => {
     console.log(`Server running at http://localhost:${PORT}`);
     console.log('Environment:', {
         nodeEnv: process.env.NODE_ENV,
