@@ -2,10 +2,9 @@ import express from 'express';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
-import dotenv from 'dotenv';
 import { chatCompleted, sizeBucket, latencyBucket } from './telemetry-producer.js';
 
-dotenv.config();
+try { process.loadEnvFile(); } catch {}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
