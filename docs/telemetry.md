@@ -1,10 +1,6 @@
-# Telemetrie (opt-in)
+# Telemetry (opt-in)
 
-Gleiches SDK-Schema wie infra-pilot. Default aus.
+Same schema as the other projects. Default: off.
 
-Erlaubt: Modellname, Modellgroesse als Bucket, Antwortzeit als Bucket,
-Feature-Zaehler. Verboten und gefiltert: Prompts, Chat-Inhalte, Keys,
-Tokens, IPs, Usernames, E-Mails, Pfade, URLs.
-
-Aktivierung nur mit ausdruecklichem Opt-in des Nutzers in den
-Einstellungen. Kein Senden ohne Einwilligung.
+Allowed: session-duration bucket, feature used, error class.
+Forbidden and filtered: names, prompts, contents, IPs, keys, tokens, paths, URLs.
