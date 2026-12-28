@@ -1,6 +1,12 @@
 # AI Chat WebUI
 
-Chat with a local AI model in your browser, privately: a workspace with projects, tasks, memory and multiple chats, accounts on your own self-hosted Supabase, and Ollama doing the inference on your hardware. No framework, pure JavaScript, zero npm dependencies.
+Chat with a local AI model in your browser, privately: a workspace with projects, tasks, memory and multiple chats, accounts on your own self-hosted Supabase, and Ollama doing the inference on your 
+hardware. No framework, pure JavaScript, zero npm dependencies.
+
+![AI chat UI](docs/screenshots/ui.png)
+
+*The chat UI, local run.*
+
 
 **What you need:** Ollama with a model (`ollama pull gemma3:4b`), Docker with Compose for the Supabase backend, and an SMTP account for confirmation mails (or autoconfirm for local development only).
 
