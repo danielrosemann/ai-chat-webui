@@ -232,7 +232,8 @@ const server = createServer(async (req, res) => {
             req.body = await readJsonBody(req).catch(() => ({}));
             return generate(req, res);
         }
-        if (req.method === 'GET' && !url.pathname.includes('..')) return serveFile(res, join(__dirname, url.pathname));
+        const PUBLIC_FILES = new Set(['/index.html', '/app.js', '/auth.js', '/bootstrap.js', '/data.js', '/home.js', '/memory.js', '/models.js', '/projects.js', '/settings.js', '/styles.css', '/supabaseClient.js', '/tasks.js', '/utils.js', '/workspace.js']);
+        if (req.method === 'GET' && PUBLIC_FILES.has(url.pathname)) return serveFile(res, join(__dirname, url.pathname));
         return sendJson(res, 404, { error: 'Not found' });
     } catch (err) {
         console.error('Global error handler:', err);
