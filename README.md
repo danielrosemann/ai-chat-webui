@@ -104,3 +104,8 @@ Ab 24.10.2026 MIT License – siehe [LICENSE](LICENSE). Ältere Stände standen 
 
 - [Ollama](https://github.com/jmorganca/ollama)
 - [LangChain](https://github.com/hwchase17/langchain)
+
+---
+
+Built by Daniel Rosemann near Frankfurt. Issues and PRs welcome.
+Voluntary support only, no SLAs. — Daniel
